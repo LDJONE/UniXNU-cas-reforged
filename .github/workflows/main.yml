@@ -37,7 +37,8 @@ jobs:
       - name: Check out device UEFI
         uses: actions/checkout@v4
         with:
-          repository: UniXNU/uefi-cas
+          repository: ht94911/uefi-cas
+          ref: cas
           path: uefi-cas
           persist-credentials: false
 
