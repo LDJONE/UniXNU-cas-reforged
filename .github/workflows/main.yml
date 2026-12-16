@@ -1,0 +1,79 @@
+name: package-cas
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: 'OS profile to build'
+        required: true
+        default: 'ipados-17.7.11-21H461'
+        type: choice
+        options:
+          - ipados-17.7.11-21H461
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out device repository
+        uses: actions/checkout@v4
+        with:
+          path: device
+          persist-credentials: false
+
+      - name: Check out UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          path: UniXNU
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check out device UEFI
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-cas
+          path: uefi-cas
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install host tools
+        run: |
+          brew install cmake ninja llvm mtools dtc unifdef
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify host tools
+        run: |
+          for tool in git make clang cmake ninja unifdef mtools dtc xcodebuild; do
+            printf '%-10s %s\n' "$tool" "$(command -v "$tool" || echo MISSING)"
+          done
+
+      - name: Run packaging script
+        working-directory: device
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          sh scripts/package.sh --os ${{ inputs.os }} --uefi ../uefi-cas
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cas-package
+          path: |
+            device/out/cas/${{ inputs.os }}/*/boot.img
+            device/out/cas/${{ inputs.os }}/*/payload.img
+            device/out/cas/${{ inputs.os }}/*/kernel.macho
+            device/out/cas/${{ inputs.os }}/*/package.manifest.json
+          if-no-files-found: error
+          retention-days: 7
